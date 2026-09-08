@@ -2,6 +2,9 @@
 
 I3_HOME=$1
 
+xrandr | grep 'disconnected' | grep '1920x' | cut -d ' ' -f 1 | xargs -i{} notify-send "Killing hanging disconnected monitor: {}"
+xrandr | grep 'disconnected' | grep '1920x' | cut -d ' ' -f 1 | xargs -i{} xrandr --output {} --off
+
 cd ${I3_HOME} && uv run $I3_HOME/rofi/rofi-monitor-selector/monitor-switcher.py
 
 sleep 3
