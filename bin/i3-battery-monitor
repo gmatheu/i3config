@@ -36,6 +36,7 @@ else
 	if [[ $battery_status == "discharging" ]]; then
 		$power_button_cmd red
 		notify-send -u critical --icon=dialog-warning "Battery" "Critical battery: ${battery_level}% (${battery_status})"
+		echo "warning"
 	else
 		$power_button_cmd yellow
 	fi
