@@ -2,20 +2,25 @@
 
 PRIVATE_BROWSER="brave-browser --new-window"
 
-help="Enter -> Clibpoard / Ctrl+Enter -> Copy name / Ctrl+Shift+enter -> RPA"
+help="Enter: Clipboard / C-Enter -> Copy name / C-S-Enter -> RPA / C-o -> OTP"
 actions="passupdate: Pull from remote\npasspush: Push to remote\n"
 password_entries=$(pass git ls-files | grep -v '.gpg-id' | sed -e 's/.gpg//' | xargs -I{} echo "{}\n")
 totp_entries=$(find ~/.password-store/totp -name '*.totp.sh' -printf '%f\n' | xargs -I{} echo "totp:{}\n")
+otp_entries=$(find ~/.password-store/totp -name "*.gpg" -printf '%f\n' | grep -v '.gpg-id' | sed -e 's/.gpg//' | xargs -I{} echo "otp:{}\n")
 
 HISTORY_FILE="$HOME/.local/share/i3-pass-history.txt"
 LRU_ENTRIES=5
 lru_entries=$(cat "${HISTORY_FILE}" | sort | uniq -c | sort -r | tr -s ' ' | cut -d ' ' -f 3 | head -n ${LRU_ENTRIES} | nl -d ':' | tr -s ' ' | sed -e 's/ /q/' -e 's/\t/: /' | xargs -I{} echo "{}\n")
-menu="${lru_entries}------------------------\n${password_entries}\n${totp_entries}\n${actions}"
-selection=$(echo -e ${menu} | grep -v '.gpg-id' | sed -e 's/.gpg//' |
-	rofi -threads 0 -width 100 \
-		-kb-accept-custom '' -kb-accept-custom-alt '' \
-		-kb-custom-1 "Ctrl+Return" -kb-custom-2 'Ctrl+Shift+Return' \
-		-dmenu -i -p "Password (${help}) ")
+menu="${lru_entries}------------------------\n${password_entries}\n${otp_entries}\n${actions}"
+selection=$(
+	echo -e ${menu} | grep -v '.gpg-id' | sed -e 's/.gpg//' |
+		rofi -threads 0 -width 100 \
+			-mesg "${help}" \
+			-kb-accept-custom '' -kb-accept-custom-alt '' \
+			-kb-custom-1 "Ctrl+Return" -kb-custom-2 'Ctrl+Shift+Return' \
+			-kb-custom-3 'Ctrl+o' \
+			-dmenu -i -p "Password entry:  "
+)
 
 ret=$?
 
@@ -32,6 +37,12 @@ passpush)
 totp)
 	totp=$(echo ${selection} | cut -d ':' -f 2)
 	if bash ~/.password-store/totp/"${totp}" | tr -d '\n' | xclip -selection clipboard; then
+		notify-send -u low -t 5000 "Pass: TOTP" "TOTP password copied to clipboard: \n\t${totp}"
+	fi
+	;;
+otp)
+	totp=$(echo ${selection} | cut -d ':' -f 2)
+	if pass otp code "totp/${totp}" | xclip -selection clipboard; then
 		notify-send -u low -t 5000 "Pass: TOTP" "TOTP password copied to clipboard: \n\t${totp}"
 	fi
 	;;
@@ -66,6 +77,14 @@ totp)
 		RPA_HOME=$HOME/.config/i3/rpa
 		cd "$RPA_HOME" || notify-send -u critical -t 2000 "Pass" "Could not change directory to $RPA_HOME"
 		./$(echo "${password}" | sed -e 's#/#_#').sh
+		;;
+	12)
+		otp_code=$(pass otp code "${password}" 2>/dev/null)
+		if [ -n "${otp_code}" ] && echo "${otp_code}" | tr -d '\n' | xclip -selection clipboard; then
+			notify-send -u low -t 5000 "Pass: OTP" "OTP code copied to clipboard: \n\t${password}"
+		else
+			notify-send -u critical -t 5000 "Pass: OTP" "Could not get OTP code for: \n\t${password}"
+		fi
 		;;
 	esac
 	;;

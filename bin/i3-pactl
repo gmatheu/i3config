@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+HISTORY_FILE="$HOME/.local/share/i3-pactl-history.txt"
+LRU_ENTRIES=5
+
 default_card="Jabra Evolve2 85"
 default_card_prefix=$(echo "${default_card}" | tr -d " ")
 profiles=$(pactl -f json list | jq '.cards[] | select(.properties."device.alias"=="'"$default_card"'") | .profiles | to_entries[] | "'"${default_card_prefix}: "'" + .key ' | tr -d '"')
@@ -32,10 +35,28 @@ pavucontrol="pavucontrol: configuration\npavucontrol: output Devices\npavucontro
 all_volumes=$(pactl --format json list sources | jq -r '.[] | select (.active_port != null) | "toggle: \(.description): volume:\( .volume | to_entries[0].value.value_percent), muted:\( .mute )"' | grep -v 'Monitor')
 inputs_options="[I] \n${all_volumes}"
 
-option=$(echo -e "${default_card_options}${separator}${builtin_options}${separator}${pavucontrol}${separator}${inputs_options}" | rofi -lines 100 -width 600 -dmenu -p 'Pulse Audio Options:')
+# LRU quickpicks from history
+lru_entries=""
+if [ -f "$HISTORY_FILE" ]; then
+	lru_entries=$(tac "$HISTORY_FILE" | awk '!seen[$0]++' | head -n "$LRU_ENTRIES" | nl -d ':' | tr -s ' ' | sed -e 's/ /q/' -e 's/\t/: /')
+fi
+
+lru_separator="\n--------------------\n"
+option=$(echo -e "${lru_entries}${lru_separator}${default_card_options}${separator}${builtin_options}${separator}${pavucontrol}${separator}${inputs_options}" | rofi -lines 100 -width 600 -dmenu -i -p 'Pulse Audio Options:')
+
+[ -z "$option" ] && exit 0
+
+# Resolve quickpick: expand qN: prefix back to full stored string
+if [[ "$option" == q[0-9]* ]]; then
+	option=$(echo "$option" | sed 's/^q[0-9]*: //')
+fi
 
 prefix=$(echo "$option" | cut -d ':' -f 1 | tr -d " ")
 suffix=$(echo "$option" | cut -d ':' -f 2 | tr -s " " | tr -d " ")
+
+# Track selection in history (keep last 50 lines)
+echo "$option" >>"$HISTORY_FILE"
+sed -n '1,50 p' -i "$HISTORY_FILE"
 
 case $prefix in
 "[A]")

@@ -1,5 +1,8 @@
 #! /bin/bash
 
+HISTORY_FILE="$HOME/.local/share/i3-volume-history.txt"
+LRU_ENTRIES=5
+
 notify_volume() {
 	all_volumes=$(pactl --format json list sinks | sed -e 's/0,00/0.00/g' | jq -r '.[] | "\(.description),\( .volume | to_entries[0].value.value_percent),\( .mute ),\( .name )"')
 	default_sink=$(pactl get-default-sink)
@@ -48,4 +51,74 @@ notify_volume() {
 	fi
 }
 
-notify_volume
+select_sink() {
+	local default_sink
+	default_sink=$(pactl get-default-sink)
+
+	# Build sink name -> description map
+	declare -A sink_names
+	local all_sinks
+	all_sinks=$(pactl --format json list sinks | jq -r '.[] | "\(.name)\t\(.description)"')
+	while IFS=$'\t' read -r name desc; do
+		sink_names["$desc"]="$name"
+	done <<<"$all_sinks"
+
+	# LRU quickpicks from history
+	local lru_entries=""
+	if [ -f "$HISTORY_FILE" ]; then
+		lru_entries=$(tac "$HISTORY_FILE" | awk '!seen[$0]++' | head -n "$LRU_ENTRIES" | nl -d ':' | tr -s ' ' | sed -e 's/ /q/' -e 's/\t/: /')
+	fi
+
+	# Current sinks with (*) default marker
+	local sink_entries=""
+	while IFS=$'\t' read -r name desc; do
+		local prefix=""
+		if [ "$name" = "$default_sink" ]; then
+			prefix="(*) "
+		fi
+		sink_entries+="${prefix}${desc}\n"
+	done <<<"$all_sinks"
+
+	# Menu: quickpicks at top, separator, then all sinks
+	local menu=""
+	if [ -n "$lru_entries" ]; then
+		menu="${lru_entries}\n"
+	fi
+	menu+="------------------------\n"
+	menu+="${sink_entries}"
+
+	local selection
+	selection=$(echo -e "$menu" | rofi -dmenu -i -p "Volume" -no-custom) || return 0
+
+	[ -z "$selection" ] && return 0
+	[ "$selection" = "------------------------" ] && return 0
+
+	# Parse quickpick or direct selection
+	local action sink_name
+	action=$(echo "$selection" | cut -d ':' -f 1)
+	if [[ "$action" == "q"* ]]; then
+		sink_name=$(echo "$selection" | cut -d ':' -f 2- | sed 's/^ //')
+		sink_name="${sink_names[$sink_name]}"
+	else
+		sink_name="${sink_names[$selection]}"
+	fi
+
+	[ -z "$sink_name" ] && return 0
+
+	# Track selection in history (keep last 50 lines)
+	echo "$selection" >>"$HISTORY_FILE"
+	sed -n '1,50 p' -i "$HISTORY_FILE"
+
+	pactl set-default-sink "$sink_name"
+	notify_volume
+}
+
+# Show current volume; with --select, switch sink first
+case "${1:-}" in
+--select)
+	select_sink
+	;;
+*)
+	notify_volume
+	;;
+esac
