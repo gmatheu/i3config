@@ -2,17 +2,22 @@
 
 pkill pasystray
 
-TRACKPAD_ID=$(xinput list | grep Touchpad | grep -oP 'id=(\w*)' | cut -d = -f 2)
-ENABLE_TAP_ENABLED=$(xinput list-props $TRACKPAD_ID | grep 'Tapping Enabled (' | grep -oP '\(.*\)' | tr -d '()')
-xinput set-prop $TRACKPAD_ID $ENABLE_TAP_ENABLED 1
-
-# Remap keys
-# Capslock -> Escape
-xmodmap -e "keycode 66 = Escape NoSymbol Escape"
-
 TYPEMATIC_DELAY=200
 TYPEMATIC_RATE=60
-xset r rate ${TYPEMATIC_DELAY} ${TYPEMATIC_RATE}
+WM=$("$(dirname "$(readlink -f "$0")")/wmctl" name)
+
+# On Hyprland these live in the `input` block of hyprland.conf
+if [ "$WM" = i3 ]; then
+	TRACKPAD_ID=$(xinput list | grep Touchpad | grep -oP 'id=(\w*)' | cut -d = -f 2)
+	ENABLE_TAP_ENABLED=$(xinput list-props $TRACKPAD_ID | grep 'Tapping Enabled (' | grep -oP '\(.*\)' | tr -d '()')
+	xinput set-prop $TRACKPAD_ID $ENABLE_TAP_ENABLED 1
+
+	# Remap keys
+	# Capslock -> Escape
+	xmodmap -e "keycode 66 = Escape NoSymbol Escape"
+
+	xset r rate ${TYPEMATIC_DELAY} ${TYPEMATIC_RATE}
+fi
 
 systemctl --user restart kanata.service
 kanata_detail=$(systemctl --user status kanata.service | grep Active)
@@ -20,7 +25,9 @@ systemctl --user stop espanso.service
 espanso_detail=$(systemctl --user status espanso.service | grep Active)
 
 # Setting keyboard layout with proper spanish key combinations
-setxkbmap -model pc105 -layout us -variant altgr-intl
+if [ "$WM" = i3 ]; then
+	setxkbmap -model pc105 -layout us -variant altgr-intl
+fi
 
 DETAIL="""
 Keyboard: ${TYPEMATIC_DELAY}ms delay, ${TYPEMATIC_RATE}hz rate

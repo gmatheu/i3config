@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# wmctl — run WM commands on i3 or Hyprland. Detected via HYPRLAND_INSTANCE_SIGNATURE.
+hypr() { [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; }
+
+case "${1:-}" in
+name)
+	if hypr; then echo hyprland; else echo i3; fi ;;
+workspace) # $2 = workspace name
+	if hypr; then hyprctl dispatch workspace "name:$2" >/dev/null; else i3-msg workspace "$2" >/dev/null; fi ;;
+move-workspace-to-output) # $2 = monitor name
+	if hypr; then hyprctl dispatch movecurrentworkspacetomonitor "$2" >/dev/null; else i3-msg move workspace to output "$2" >/dev/null; fi ;;
+move-window-to-output) # $2 = monitor name
+	if hypr; then hyprctl dispatch movewindow "mon:$2" >/dev/null; else i3-msg move window to output "$2" >/dev/null; fi ;;
+active-window-pid)
+	if hypr; then hyprctl -j activewindow | jq -r .pid; else xdotool getwindowfocus getwindowpid; fi ;;
+lock) # $2.. = i3lock arguments (ignored on Hyprland)
+	if hypr; then hyprlock; else i3lock "${@:2}"; fi ;;
+exit)
+	if hypr; then hyprctl dispatch exit; else i3-msg exit; fi ;;
+monitors) # prints "<name> <primary|external>" per active monitor
+	if hypr; then
+		hyprctl -j monitors | jq -r '.[] | "\(.name) \(if (.name | startswith("eDP")) then "primary" else "external" end)"'
+	else
+		xrandr | awk '/ connected/ && /primary/ {print $1" primary"; next} / connected/ {print $1" external"}'
+	fi ;;
+*)
+	echo "wmctl: unknown verb '$1'" >&2
+	exit 1 ;;
+esac

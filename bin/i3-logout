@@ -15,7 +15,7 @@ function lock {
 	# fi
 
 	dunstctl set-paused true
-	i3lock ${LOCKWALL}
+	"$BIN_DIR"/wmctl lock ${LOCKWALL}
 	dunstctl set-paused false
 	notify-send "Screen Unlocked" "Welcome back!"
 }
@@ -30,7 +30,11 @@ suspend)
 	lock
 	;;
 logout)
-	i3-nagbar -t warning -m 'Are you sure you  want to exit i3? This will end your X session.' -b 'Yes, exit i3' 'i3-msg exit'
+	if [ "$("$BIN_DIR"/wmctl name)" = hyprland ]; then
+		hyprctl dispatch exit
+	else
+		i3-nagbar -t warning -m 'Are you sure you  want to exit i3? This will end your X session.' -b 'Yes, exit i3' 'i3-msg exit'
+	fi
 	;;
 hibernate)
 	"$BIN_DIR"/i3-battery-monitor skip

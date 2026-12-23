@@ -144,7 +144,6 @@ if [ -n "$action" ]; then
 	run_action "$action"
 else
 	while true; do
-		export DISPLAY=:0
 		update_menu
 		selection=$(echo -e "$menu" | rofi -width 500 \
 			-kb-accept-custom '' \

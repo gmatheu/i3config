@@ -1,5 +1,16 @@
 #!/bin/bash
 
 # TODO: Check https://github.com/regolith-linux/remontoire
+BIN_DIR=$(dirname "$(readlink -f "$0")")
+if [ "$("$BIN_DIR"/wmctl name)" = hyprland ]; then
+	# one line per bind: "<MODS>+<key>  <dispatcher> [args]"
+	# shellcheck disable=SC2016
+	re='s/\$mainMod/SUPER/g; s/^(bind = [A-Z+]+) ([A-Z+]+), /\1+\2, /; s/^bind = ([A-Z+]+), ([^,]+),[[:space:]]+exec,[[:space:]]+[^ ]*hypr-rebind [^ ]+ (.*)$/\1+\2  \3/; s/^(.*  )([^,]+), /\1\2 /'
+	mapping=$(grep -h '^bind = ' ~/.config/hypr/conf.d/*.conf | sed -E "$re" |
+		grep '  ' | rofi -threads 0 -width 100 -dmenu -i -p Mappings)
+	[ -n "$mapping" ] && hyprctl dispatch "${mapping#*  }" >/dev/null
+	exit
+fi
+
 mapping=$(grep -R ~/.config/i3 --no-filename -e 'bindsym' | grep bindsym | grep -v -e '^#' | sed "s/\s*//" | cut -d " " -f 2- | rofi -threads 0 -width 100 -dmenu -i -p "Mappings")
 i3 $(echo "${mapping}" | cut -d ' ' -f 2-)

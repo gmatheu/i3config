@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 
-XRANDR_TMP="/tmp/i3-actions_xrandr"
-if [ "$(find "${XRANDR_TMP}" -mmin -60)" == "" ]; then
-	xrandr >"${XRANDR_TMP}"
-fi
-EXTERNAL_DEVICE=$(grep connected <"${XRANDR_TMP}" | grep -v 'disconnected' | grep -v primary | cut -d ' ' -f 1)
-PRIMARY_DEVICE=$(grep connected <${XRANDR_TMP} | grep -v 'disconnected' | grep primary | cut -d ' ' -f 1)
+BIN_DIR=$(dirname "$(readlink -f "$0")")
+WM=$("$BIN_DIR"/wmctl name)
+PRIMARY_DEVICE=$("$BIN_DIR"/wmctl monitors | awk '$2=="primary"{print $1}')
+EXTERNAL_DEVICE=$("$BIN_DIR"/wmctl monitors | awk '$2=="external"{print $1; exit}')
 
 BATTERY_NOTIFY_HOME=${HOME}/.config/i3/battery-notify
 BATTERY_NOTIFY_PROCESS=i3-battery-moni
@@ -16,6 +14,7 @@ SERVICES_CMD="${I3_BIN}/i3-services"
 SCREENKEY_CMD="${I3_BIN}/i3-screenkey"
 VIRTUAL_MONITORS_CMD="${I3_BIN}/i3-virtual-monitor"
 VIRTUAL_DISPLAY_CMD="${I3_BIN}/i3-virtual-display"
+HYPR_BIN="${HOME}/.config/hypr/bin"
 RPA_CMD="${I3_BIN}/i3-rpa"
 NOTES_CMD="${I3_BIN}/i3-voice-notes"
 
@@ -56,15 +55,29 @@ action=$(echo -e "$menu" | rofi -width 500 -dmenu -p Actions: | cut -d ':' -f 1)
 
 case $action in
 swapcaps)
-	setxkbmap -option caps:escape
+	if [ "$WM" = hyprland ]; then
+		hyprctl keyword input:kb_options caps:escape >/dev/null
+	else
+		setxkbmap -option caps:escape
+	fi
 	notify-send -u low -t 1000 "Actions" "Caps Lock as escape"
 	;;
 restorecaps)
-	setxkbmap -option caps:caps
+	if [ "$WM" = hyprland ]; then
+		hyprctl keyword input:kb_options caps:caps >/dev/null
+	else
+		setxkbmap -option caps:caps
+	fi
 	notify-send -u low -t 1000 "Actions" "Caps Lock restored"
 	;;
 kbdlayoutintl)
-	setxkbmap -model pc105 -layout us -variant altgr-intl
+	if [ "$WM" = hyprland ]; then
+		hyprctl keyword input:kb_model pc105 >/dev/null
+		hyprctl keyword input:kb_layout us >/dev/null
+		hyprctl keyword input:kb_variant altgr-intl >/dev/null
+	else
+		setxkbmap -model pc105 -layout us -variant altgr-intl
+	fi
 	notify-send -u low -t 1000 "Actions" "Set keyboard layout to US AltGr Intl"
 	;;
 notifyon)
@@ -78,41 +91,45 @@ notifyhist)
 	dunstctl history-pop
 	;;
 i3-toexternal)
-	i3-msg move workspace to output "${EXTERNAL_DEVICE}"
+	"$BIN_DIR"/wmctl move-workspace-to-output "$EXTERNAL_DEVICE"
 	;;
 i3-toprimary)
-	i3-msg move workspace to output primary
+	"$BIN_DIR"/wmctl move-workspace-to-output "$PRIMARY_DEVICE"
 	;;
 i3-window-toexternal)
-	i3-msg move window to output "${EXTERNAL_DEVICE}"
+	"$BIN_DIR"/wmctl move-window-to-output "$EXTERNAL_DEVICE"
 	;;
 i3-window-toprimary)
-	i3-msg move window to output primary
+	"$BIN_DIR"/wmctl move-window-to-output "$PRIMARY_DEVICE"
 	;;
 i3-window-toparent)
-	i3-msg move window to parent
+	if [ "$WM" = hyprland ]; then
+		notify-send -u low -t 2000 "Actions" "move window to parent: not supported by hy3"
+	else
+		i3-msg move window to parent
+	fi
 	;;
 default-layout)
 	notify-send -u critical -r 323 -t 10000 "Actions: Default Layout" "Slowly creating default layout. \nWait until completion notification"
-	i3-msg workspace "10:etc"
+	"$BIN_DIR"/wmctl workspace "10:etc"
 	gtk-launch blueman-manager
 	gtk-launch pavucontrol
 	sleep 1
-	i3-msg workspace "2:browser"
+	"$BIN_DIR"/wmctl workspace "2:browser"
 	pgrep firefox || gtk-launch firefox_firefox
 	sleep 3
-	i3-msg workspace "1:term"
+	"$BIN_DIR"/wmctl workspace "1:term"
 	sleep 1
 	pgrep kitty || gtk-launch kitty
 	sleep 1
-	i3-msg workspace "4:teams"
+	"$BIN_DIR"/wmctl workspace "4:teams"
 	sleep 1
 	pgrep brave || gtk-launch brave-browser
 	sleep 1
 	notify-send -u low -r 323 -t 1000 "Actions: Default Layout" "Layout completed"
 	;;
 settings-workspace)
-	i3-msg workspace "10:etc"
+	"$BIN_DIR"/wmctl workspace "10:etc"
 	gtk-launch blueman-manager
 	gtk-launch pavucontrol
 	;;
@@ -153,22 +170,40 @@ services-status)
 	${SERVICES_CMD} status global
 	;;
 screenkey-selection)
-	${SCREENKEY_CMD} selection
+	if [ "$WM" = hyprland ]; then
+		notify-send -u low -t 1000 "Screenkey" "Region selection is not available with wshowkeys"
+	else
+		${SCREENKEY_CMD} selection
+	fi
 	;;
-screenkey-bottom)
-	${SCREENKEY_CMD} bottom-secondary
-	;;
-screenkey-bottom-primary)
-	${SCREENKEY_CMD} bottom-primary
+screenkey-bottom|screenkey-bottom-primary)
+	if [ "$WM" = hyprland ]; then
+		"$HYPR_BIN/hypr-screenkey" bottom
+	else
+		[ "$action" = screenkey-bottom ] && arg=bottom-secondary || arg=bottom-primary
+		${SCREENKEY_CMD} "$arg"
+	fi
 	;;
 screenkey)
-	${SCREENKEY_CMD}
+	if [ "$WM" = hyprland ]; then
+		"$HYPR_BIN/hypr-screenkey"
+	else
+		${SCREENKEY_CMD}
+	fi
 	;;
 screenkey-off)
-	${SCREENKEY_CMD} stop
+	if [ "$WM" = hyprland ]; then
+		"$HYPR_BIN/hypr-screenkey" stop
+	else
+		${SCREENKEY_CMD} stop
+	fi
 	;;
 virtual-monitors)
-	${VIRTUAL_MONITORS_CMD}
+	if [ "$WM" = hyprland ]; then
+		notify-send -u low -t 2000 "Actions" "Virtual monitor: use hyprctl output HEADLESS-1 + wayvnc (not automated)"
+	else
+		${VIRTUAL_MONITORS_CMD}
+	fi
 	;;
 virtual-display)
 	${VIRTUAL_DISPLAY_CMD}
